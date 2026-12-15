@@ -4,7 +4,8 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch: # 允许在网页端手动点按钮随时触发
-
+  schedule:
+    - cron: '0 0 * * *' # 每天 UTC 00:00（即北京时间早上 08:00）自动巡检一次
 permissions:
   contents: write # 授予机器人写入仓库文件的权限
 
