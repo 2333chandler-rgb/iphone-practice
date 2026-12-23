@@ -1,0 +1,6 @@
+# 默认规则：仓库内任何改动都归你负责
+*       @2333chandler-rgb
+
+# 笔记与自动化工作流（可以按目录细分）
+/notes/ @2333chandler-rgb
+/.github/workflows/ @2333chandler-rgb
