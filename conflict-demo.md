@@ -1,1 +1,1 @@
-今天的练习目标：搞定 Merge Conflict（来自 practice/conflict 分支）
+今天的练习目标：已成功解决 Merge Conflict（融合双分支内容）
