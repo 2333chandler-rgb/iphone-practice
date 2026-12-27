@@ -92,6 +92,33 @@ jobs:
           if not api_key:
               summary = "> 未配置 GEMINI_API_KEY，保留原始草稿。"
           else:
+              models = []
+              try:
+                  list_req = urllib.request.Request(
+                      "https://generativelanguage.googleapis.com/v1beta/models",
+                      headers={"x-goog-api-key": api_key},
+                      method="GET",
+                  )
+                  with urllib.request.urlopen(list_req, timeout=20) as resp:
+                      mdata = json.loads(resp.read().decode("utf-8"))
+                  for m in mdata.get("models", []):
+                      name = m.get("name", "").removeprefix("models/")
+                      methods = m.get("supportedGenerationMethods", [])
+                      low = name.lower()
+                      if "generateContent" in methods and not any(
+                          k in low for k in ("tts", "image", "audio", "embedding", "veo", "imagen")
+                      ):
+                          models.append(name)
+              except Exception as exc:
+                  print(f"[ListModels] {type(exc).__name__}: {exc}")
+
+              preferred = [m for m in models if "flash" in m.lower()]
+              others = [m for m in models if m not in preferred]
+              candidates = preferred + others
+              for fb in ("gemini-2.5-flash", "gemini-2.0-flash"):
+                  if fb not in candidates:
+                      candidates.append(fb)
+
               prompt = (
                   "你是技术学习助手。请基于以下 GitHub 学习周报草稿，用简洁中文输出：\n"
                   "1. 本周核心进展（最多 3 条）\n"
@@ -103,17 +130,16 @@ jobs:
                   "contents": [{"parts": [{"text": prompt}]}]
               }).encode("utf-8")
 
-              models = ["gemini-2.5-flash", "gemini-2.0-flash"]
               summary = ""
-              for model in models:
-                  url = (
-                      "https://generativelanguage.googleapis.com/v1beta/models/"
-                      f"{model}:generateContent?key={api_key}"
-                  )
+              for model in candidates[:6]:
+                  url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
                   req = urllib.request.Request(
                       url,
                       data=payload,
-                      headers={"Content-Type": "application/json"},
+                      headers={
+                          "Content-Type": "application/json",
+                          "x-goog-api-key": api_key,
+                      },
                       method="POST",
                   )
                   try:
@@ -127,13 +153,14 @@ jobs:
                       candidate = "".join(p.get("text", "") for p in parts).strip()
                       if candidate:
                           summary = candidate
+                          print(f"Used model: {model}")
                           break
                       summary = "> AI 返回为空，保留原始草稿。"
                   except urllib.error.HTTPError as exc:
                       err_body = exc.read().decode("utf-8", errors="replace").strip()
-                      print(f"[{model}] HTTPError {exc.code}: {err_body}")
+                      print(f"[{model}] HTTPError {exc.code}: {err_body[:300]}")
                       summary = f"> AI 摘要调用失败（HTTP {exc.code}），详见 Actions 日志。"
-                      if exc.code not in (404, 429, 503):
+                      if exc.code not in (400, 404, 429, 503):
                           break
                   except (urllib.error.URLError, TimeoutError, KeyError, json.JSONDecodeError) as exc:
                       print(f"[{model}] {type(exc).__name__}: {exc}")
