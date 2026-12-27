@@ -3,3 +3,6 @@ practice/conflict-2
 目标：分支 A 的修改
 目标：main 分支的修改
 main
+```sh
+lg2 status
+```
