@@ -9,4 +9,4 @@
 | [day4.md](./day4.md) | day4.md | 2026-12-27 |
 | [day5.md](./day5.md) | Day 5 学习笔记：Issue & PR 标准化模板配置 | 2026-11-28 |
 | [day6.md](./day6.md) | day6.md | 2026-12-27 |
-| [day7.md](./day7.md) | day7.md | 2026-12-15 |
+| [day7.md](./day7.md) | day7.md | 2026-12-27 |
