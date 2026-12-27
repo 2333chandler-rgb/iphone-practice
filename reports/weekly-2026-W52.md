@@ -1,9 +1,10 @@
 # 学习周报草稿（2026-W52）
 
-- 生成时间（北京时间）：2026-12-27 21:13
+- 生成时间（北京时间）：2026-12-27 22:22
 - 当前笔记总数（不含 INDEX）：8 篇
 
 ## 本周提交摘要
+- 2026-12-27 Update weekly-report.yml (8b3b07a)
 - 2026-12-27 Update weekly-report.yml (952a621)
 - 2026-12-27 Update weekly-report.yml (851e7c1)
 - 2026-12-27 Update weekly-report.yml (8f39942)
@@ -62,7 +63,7 @@
 - 2026-12-23 Create conflict-demo.md (1733d6b)
 
 ## AI 摘要
-> AI 摘要调用失败（HTTP 404），详见 Actions 日志。
+> AI 摘要调用失败（HTTP 401），详见 Actions 日志。
 
 ## 待补充复盘
 - 收获最大的一步：
