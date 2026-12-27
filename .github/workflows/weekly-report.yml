@@ -52,6 +52,9 @@ jobs:
               "## 本周提交摘要",
               log_out,
               "",
+              "## AI 摘要",
+              "<!-- AI_SUMMARY_PLACEHOLDER -->",
+              "",
               "## 待补充复盘",
               "- 收获最大的一步：",
               "- 踩过的坑与解法：",
@@ -60,6 +63,68 @@ jobs:
           with open(out_path, "w", encoding="utf-8") as f:
               f.write("\n".join(content) + "\n")
           print(f"Wrote {out_path}")
+          EOF
+
+      - name: Generate AI summary
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 - <<'EOF'
+          import json, os, urllib.request, urllib.error
+          from datetime import datetime, timezone, timedelta
+          from pathlib import Path
+
+          tz = timezone(timedelta(hours=8))
+          now = datetime.now(tz)
+          year, week, _ = now.isocalendar()
+          report_path = Path(f"reports/weekly-{year}-W{week:02d}.md")
+          if not report_path.exists():
+              raise SystemExit(0)
+
+          text = report_path.read_text(encoding="utf-8")
+          api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+
+          if not api_key:
+              summary = "> 未配置 GEMINI_API_KEY，保留原始草稿。"
+          else:
+              prompt = (
+                  "你是技术学习助手。请基于以下 GitHub 学习周报草稿，用简洁中文输出：\n"
+                  "1. 本周核心进展（最多 3 条）\n"
+                  "2. 潜在风险或待补齐项（1-2 条）\n"
+                  "3. 下周行动建议（1 条）\n\n"
+                  + text
+              )
+              payload = json.dumps({
+                  "contents": [{"parts": [{"text": prompt}]}]
+              }).encode("utf-8")
+
+              url = (
+                  "https://generativelanguage.googleapis.com/v1beta/models/"
+                  f"gemini-2.5-flash:generateContent?key={api_key}"
+              )
+              req = urllib.request.Request(
+                  url,
+                  data=payload,
+                  headers={"Content-Type": "application/json"},
+                  method="POST",
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as resp:
+                      data = json.loads(resp.read().decode("utf-8"))
+                  parts = (
+                      data.get("candidates", [{}])[0]
+                      .get("content", {})
+                      .get("parts", [])
+                  )
+                  summary = "".join(p.get("text", "") for p in parts).strip()
+                  if not summary:
+                      summary = "> AI 返回为空，保留原始草稿。"
+              except (urllib.error.URLError, TimeoutError, KeyError, json.JSONDecodeError) as exc:
+                  summary = f"> AI 摘要调用失败（{type(exc).__name__}），保留原始草稿。"
+
+          placeholder = "<!-- AI_SUMMARY_PLACEHOLDER -->"
+          if placeholder in text:
+              report_path.write_text(text.replace(placeholder, summary, 1), encoding="utf-8")
           EOF
 
       - name: Update _sidebar.md with reports
