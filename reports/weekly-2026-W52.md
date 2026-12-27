@@ -1,9 +1,19 @@
 # 学习周报草稿（2026-W52）
 
-- 生成时间（北京时间）：2026-12-27 16:45
+- 生成时间（北京时间）：2026-12-27 20:58
 - 当前笔记总数（不含 INDEX）：8 篇
 
 ## 本周提交摘要
+- 2026-12-27 chore: 自动更新学习状态看板 [skip ci] (1a607a6)
+- 2026-12-27 Update weekly-report.yml (cd83f47)
+- 2026-12-27 docs: 自动同步 Issue 看板到 STATUS.md [skip ci] (1a72ec9)
+- 2026-12-27 chore: 自动更新学习状态看板 [skip ci] (c0f2deb)
+- 2026-12-27 Create sync-status.yml (bfc9bc6)
+- 2026-12-27 chore: 自动更新学习状态看板 [skip ci] (11dde40)
+- 2026-12-27 Update conflict-demo.md (7f7f88d)
+- 2026-12-27 chore: 自动更新学习状态看板 [skip ci] (0a2150d)
+- 2026-12-27 Update index.html (07d4939)
+- 2026-12-27 docs: 生成本周学习周报草稿并更新侧边栏 [skip ci] (bfa10ed)
 - 2026-12-27 chore: 自动更新学习状态看板 [skip ci] (a262b34)
 - 2026-12-27 Update weekly-report.yml (70ee2b6)
 - 2026-12-27 chore: 自动更新笔记索引与侧边栏 (5b00692)
@@ -114,6 +124,9 @@
 - 2026-12-23 chore: 自动更新学习状态看板 [skip ci] (0a0c0a7)
 - 2026-12-22 chore: 自动更新学习状态看板 [skip ci] (9ae805f)
 - 2026-12-21 chore: 自动更新学习状态看板 [skip ci] (11776a6)
+
+## AI 摘要
+> AI 摘要调用失败（HTTPError），保留原始草稿。
 
 ## 待补充复盘
 - 收获最大的一步：
