@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: weekly-report-${{ github.ref }}
+  group: main-write-${{ github.repository }}-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -19,6 +19,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
 
       - name: Build weekly draft
@@ -61,15 +62,68 @@ jobs:
           print(f"Wrote {out_path}")
           EOF
 
-      - name: Commit draft
+      - name: Update _sidebar.md with reports
         run: |
-          if git status --porcelain | grep -q .; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add reports/
-            git commit -m "docs: 生成本周学习周报草稿 [skip ci]"
-            git pull --rebase origin main
-            git push
-          else
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          notes_dir = Path("notes")
+          reports_dir = Path("reports")
+
+          def get_title(path: Path) -> str:
+              for line in path.read_text(encoding="utf-8").splitlines():
+                  s = line.strip()
+                  if s.startswith("# "):
+                      return s[2:].strip()
+              return path.stem
+
+          def sort_key(path: Path):
+              m = re.search(r"(\d+)", path.stem)
+              return (int(m.group(1)) if m else -1, path.name.lower())
+
+          note_files = sorted(
+              [p for p in notes_dir.glob("*.md") if p.name.upper() != "INDEX.MD"],
+              key=sort_key, reverse=True
+          ) if notes_dir.exists() else []
+
+          report_files = sorted(
+              reports_dir.glob("*.md"),
+              key=lambda p: p.name, reverse=True
+          ) if reports_dir.exists() else []
+
+          lines = [
+              "* [🏠 首页](README.md)",
+              "* [📊 学习状态看板](STATUS.md)",
+              "",
+              "* **学习笔记**",
+              "  * [笔记总索引](notes/INDEX.md)",
+          ]
+          for p in note_files:
+              lines.append(f"  * [{get_title(p)}](notes/{p.name})")
+
+          lines.extend(["", "* **周报与演练**"])
+          for p in report_files:
+              lines.append(f"  * [{get_title(p)}](reports/{p.name})")
+          if Path("conflict-demo.md").exists():
+              lines.append("  * [冲突演练记录](conflict-demo.md)")
+
+          Path("_sidebar.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
+
+      - name: Commit draft and sidebar
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/ _sidebar.md
+          if git diff --cached --quiet; then
             echo "No report changes"
+            exit 0
           fi
+          git commit -m "docs: 生成本周学习周报草稿并更新侧边栏 [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin main && exit 0
+            echo "Push failed (attempt $i), retrying..."
+            sleep $((i * 3))
+          done
+          exit 1
