@@ -39,3 +39,4 @@
 ## 3. 下一步计划
 - 补全并核对 `notes/day10.md` 内容，确保与仓库索引和侧边栏同步。
 - 确认 `reports/weekly-2026-W52.md` 的复盘已完整保留，并在 `weekly-report.yml` 中启用防覆盖判断。
+<!-- pr template test -->
