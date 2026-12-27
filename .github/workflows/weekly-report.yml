@@ -1,0 +1,75 @@
+name: Weekly Learning Report
+
+on:
+  schedule:
+    - cron: '0 13 * * 0' # 每周日 UTC 13:00（北京时间 21:00）
+  workflow_dispatch:
+
+concurrency:
+  group: weekly-report-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  draft-report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build weekly draft
+        run: |
+          python3 - <<'EOF'
+          import glob, os, subprocess
+          from datetime import datetime, timezone, timedelta
+
+          tz = timezone(timedelta(hours=8))
+          now = datetime.now(tz)
+          year, week, _ = now.isocalendar()
+
+          notes = [
+              p for p in glob.glob("notes/**/*.md", recursive=True)
+              if os.path.normpath(p) != os.path.normpath("notes/INDEX.md")
+          ]
+          log_out = subprocess.check_output(
+              ["git", "log", "--since=7 days ago", "--pretty=format:- %ad %s (%h)", "--date=short"],
+              text=True,
+          ).strip() or "- 本周暂无新提交记录"
+
+          os.makedirs("reports", exist_ok=True)
+          out_path = f"reports/weekly-{year}-W{week:02d}.md"
+          content = [
+              f"# 学习周报草稿（{year}-W{week:02d}）",
+              "",
+              f"- 生成时间（北京时间）：{now.strftime('%Y-%m-%d %H:%M')}",
+              f"- 当前笔记总数（不含 INDEX）：{len(notes)} 篇",
+              "",
+              "## 本周提交摘要",
+              log_out,
+              "",
+              "## 待补充复盘",
+              "- 收获最大的一步：",
+              "- 踩过的坑与解法：",
+              "- 下周计划：",
+          ]
+          with open(out_path, "w", encoding="utf-8") as f:
+              f.write("\n".join(content) + "\n")
+          print(f"Wrote {out_path}")
+          EOF
+
+      - name: Commit draft
+        run: |
+          if git status --porcelain | grep -q .; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add reports/
+            git commit -m "docs: 生成本周学习周报草稿 [skip ci]"
+            git pull --rebase origin main
+            git push
+          else
+            echo "No report changes"
+          fi
