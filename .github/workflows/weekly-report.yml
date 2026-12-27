@@ -79,33 +79,42 @@
                   "contents": [{"parts": [{"text": prompt}]}]
               }).encode("utf-8")
 
-              url = (
-                  "https://generativelanguage.googleapis.com/v1beta/models/"
-                  f"gemini-2.5-flash:generateContent?key={api_key}"
-              )
-              req = urllib.request.Request(
-                  url,
-                  data=payload,
-                  headers={"Content-Type": "application/json"},
-                  method="POST",
-              )
-              try:
-                  with urllib.request.urlopen(req, timeout=30) as resp:
-                      data = json.loads(resp.read().decode("utf-8"))
-                  parts = (
-                      data.get("candidates", [{}])[0]
-                      .get("content", {})
-                      .get("parts", [])
+              models = ["gemini-2.5-flash", "gemini-2.0-flash"]
+              summary = ""
+              for model in models:
+                  url = (
+                      "https://generativelanguage.googleapis.com/v1beta/models/"
+                      f"{model}:generateContent?key={api_key}"
                   )
-                  summary = "".join(p.get("text", "") for p in parts).strip()
-                  if not summary:
+                  req = urllib.request.Request(
+                      url,
+                      data=payload,
+                      headers={"Content-Type": "application/json"},
+                      method="POST",
+                  )
+                  try:
+                      with urllib.request.urlopen(req, timeout=30) as resp:
+                          data = json.loads(resp.read().decode("utf-8"))
+                      parts = (
+                          data.get("candidates", [{}])[0]
+                          .get("content", {})
+                          .get("parts", [])
+                      )
+                      candidate = "".join(p.get("text", "") for p in parts).strip()
+                      if candidate:
+                          summary = candidate
+                          break
                       summary = "> AI 返回为空，保留原始草稿。"
-              except urllib.error.HTTPError as exc:
-                  err_body = exc.read().decode("utf-8", errors="replace").strip()
-                  print(f"HTTPError {exc.code}: {err_body}")
-                  summary = f"> AI 摘要调用失败（HTTP {exc.code}），详见 Actions 日志。"
-              except (urllib.error.URLError, TimeoutError, KeyError, json.JSONDecodeError) as exc:
-                  summary = f"> AI 摘要调用失败（{type(exc).__name__}），保留原始草稿。"
+                  except urllib.error.HTTPError as exc:
+                      err_body = exc.read().decode("utf-8", errors="replace").strip()
+                      print(f"[{model}] HTTPError {exc.code}: {err_body}")
+                      summary = f"> AI 摘要调用失败（HTTP {exc.code}），详见 Actions 日志。"
+                      if exc.code not in (404, 429, 503):
+                          break
+                  except (urllib.error.URLError, TimeoutError, KeyError, json.JSONDecodeError) as exc:
+                      print(f"[{model}] {type(exc).__name__}: {exc}")
+                      summary = f"> AI 摘要调用失败（{type(exc).__name__}），保留原始草稿。"
+                      break
 
           placeholder = "<!-- AI_SUMMARY_PLACEHOLDER -->"
           if placeholder in text:
