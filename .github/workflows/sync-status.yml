@@ -1,0 +1,106 @@
+name: Sync STATUS.md Kanban
+
+on:
+  issues:
+    types: [opened, edited, closed, reopened, labeled, unlabeled]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: read
+
+concurrency:
+  group: main-write-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync-status:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Generate STATUS.md from Issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import subprocess
+          from datetime import datetime, timezone, timedelta
+          from pathlib import Path
+
+          # 拉取仓库所有 open 和 closed 的 Issue
+          out = subprocess.check_output(
+              [
+                  "gh", "issue", "list",
+                  "--state", "all",
+                  "--limit", "100",
+                  "--json", "number,title,state,labels,url,updatedAt",
+              ],
+              text=True,
+          )
+          issues = json.loads(out)
+
+          todo, doing, done, other = [], [], [], []
+          for item in issues:
+              label_names = {lb["name"].lower() for lb in item.get("labels", [])}
+              state = item.get("state", "").upper()
+              line = f"- [#{item['number']} {item['title']}]({item['url']})"
+
+              if "done" in label_names or "status: done" in label_names or state == "CLOSED":
+                  done.append(line)
+              elif "doing" in label_names or "status: doing" in label_names:
+                  doing.append(line)
+              elif "todo" in label_names or "status: todo" in label_names:
+                  todo.append(line)
+              else:
+                  other.append(line)
+
+          tz = timezone(timedelta(hours=8))
+          now = datetime.now(tz).strftime("%Y-%m-%d %H:%M")
+
+          lines = [
+              "# 学习状态看板",
+              "",
+              f"> 自动同步自 GitHub Issues，最后更新（北京时间）：{now}",
+              "",
+              "## 🚧 进行中 (Doing)",
+              *(doing or ["- 暂无"]),
+              "",
+              "## 📋 待办 (Todo)",
+              *(todo or ["- 暂无"]),
+              "",
+              "## ✅ 已完成 (Done)",
+              *(done or ["- 暂无"]),
+          ]
+          if other:
+              lines.extend([
+                  "",
+                  "## 🏷️ 未分类待办",
+                  *other,
+              ])
+
+          Path("STATUS.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
+
+      - name: Commit and push STATUS.md
+        run: |
+          if git diff --quiet STATUS.md; then
+            echo "STATUS.md unchanged."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add STATUS.md
+          git commit -m "docs: 自动同步 Issue 看板到 STATUS.md [skip ci]"
+
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin main && exit 0
+            echo "Push failed (attempt $i), retrying..."
+            sleep $((i * 3))
+          done
+          exit 1
