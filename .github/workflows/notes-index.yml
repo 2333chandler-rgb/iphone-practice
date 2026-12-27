@@ -2,11 +2,15 @@ name: Update Notes Index
 
 on:
   push:
-    branches: [main]
+    branches: [ main ]
     paths:
       - 'notes/**/*.md'
       - '!notes/INDEX.md'
   workflow_dispatch:
+
+concurrency:
+  group: notes-index-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -23,46 +27,81 @@ jobs:
       - name: Generate notes/INDEX.md
         run: |
           python3 - <<'EOF'
-          import glob, os, subprocess
+          import glob, os, re, subprocess
 
-          files = sorted(
+          files = [
               p for p in glob.glob("notes/**/*.md", recursive=True)
               if os.path.normpath(p) != os.path.normpath("notes/INDEX.md")
-          )
-
-          lines = [
-              "# 笔记索引",
-              "",
-              "由 GitHub Actions 自动汇总 `notes/` 下的 Markdown 笔记。",
-              "",
-              "| 文件 | 标题 | 最近更新 |",
-              "| --- | --- | --- |",
           ]
 
+          rows = []
           for path in files:
               title = os.path.basename(path)
+              raw_text = ""
               try:
                   with open(path, "r", encoding="utf-8") as f:
-                      for raw in f:
-                          s = raw.strip()
-                          if s.startswith("#"):
-                              title = s.lstrip("#").strip()
-                              break
+                      raw_text = f.read()
               except OSError:
                   pass
 
-              date = subprocess.check_output(
+              lines_raw = raw_text.splitlines()
+              for s in (x.strip() for x in lines_raw):
+                  if s.startswith("#"):
+                      title = s.lstrip("#").strip()
+                      break
+
+              # 粗略去噪后算字数与摘要
+              no_code = re.sub(r"```.*?```", " ", raw_text, flags=re.S)
+              plain_chars = re.sub(r"\s+", "", re.sub(r"[#>*`\-|]", "", no_code))
+              word_count = len(plain_chars)
+
+              summary = "-"
+              in_fence = False
+              for s in (x.strip() for x in lines_raw):
+                  if s.startswith("```"):
+                      in_fence = not in_fence
+                      continue
+                  if in_fence or not s or s.startswith("#") or s.startswith("---"):
+                      continue
+                  clean = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", s)
+                  clean = re.sub(r"[*_`~]", "", clean).strip()
+                  if clean:
+                      summary = (clean[:35] + "…") if len(clean) > 35 else clean
+                      break
+              summary = summary.replace("|", "\\|")
+              title = title.replace("|", "\\|")
+
+              ts_str = subprocess.check_output(
                   ["git", "log", "-1", "--format=%cs", "--", path],
-                  text=True
-              ).strip() or "-"
+                  text=True,
+              ).strip()
+              epoch_str = subprocess.check_output(
+                  ["git", "log", "-1", "--format=%ct", "--", path],
+                  text=True,
+              ).strip()
+              epoch = int(epoch_str) if epoch_str.isdigit() else 0
+              date_label = ts_str or "-"
 
               rel = path.replace("\\", "/")
               link = rel[len("notes/"):] if rel.startswith("notes/") else rel
-              lines.append(f"| [{os.path.basename(path)}](./{link}) | {title} | {date} |")
+              rows.append((epoch, os.path.basename(path), link, title, date_label, word_count, summary))
+
+          rows.sort(key=lambda r: (r[0], r[1]), reverse=True)
+
+          out = [
+              "# 笔记索引",
+              "",
+              "由 GitHub Actions 自动汇总 `notes/` 下的 Markdown 笔记（按最近更新倒序）。",
+              "",
+              "| 文件 | 标题 | 最近更新 | 字数 | 摘要预览 |",
+              "| --- | --- | --- | ---: | --- |",
+          ]
+          for _, fname, link, title, date_label, word_count, summary in rows:
+              out.append(f"| [{fname}](./{link}) | {title} | {date_label} | {word_count} | {summary} |")
 
           os.makedirs("notes", exist_ok=True)
           with open("notes/INDEX.md", "w", encoding="utf-8") as f:
-              f.write("\n".join(lines) + "\n")
+              f.write("\n".join(out) + "\n")
           EOF
 
       - name: Commit if changed
