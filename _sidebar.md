@@ -3,6 +3,7 @@
 
 * **学习笔记**
   * [笔记总索引](notes/INDEX.md)
+  * [Day 10：Git 历史排查、REST API 鉴权与 `lg2` 工具边界](notes/day10.md)
   * [测试](notes/day9.md)
   * [Day 8学习自动化升级](notes/day8.md)
   * [Day 7: 阶段总结与复盘](notes/day7.md)

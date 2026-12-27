@@ -2,6 +2,7 @@
 
 由 GitHub Actions 自动生成，按倒序排列。
 
+- [Day 10：Git 历史排查、REST API 鉴权与 `lg2` 工具边界](day10.md)
 - [测试](day9.md)
 - [Day 8学习自动化升级](day8.md)
 - [Day 7: 阶段总结与复盘](day7.md)
