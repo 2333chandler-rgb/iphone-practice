@@ -1,1 +1,56 @@
+name: Check Notes & Links
 
+on:
+  pull_request:
+    branches: [ main ]
+  schedule:
+    - cron: '0 1 * * 1' # 每周一 UTC 01:00（北京时间 09:00）顺手巡检
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-notes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate notes structure
+        run: |
+          python3 - <<'EOF'
+          import glob, os, sys
+
+          errors = []
+
+          # 1. 检查根目录是否误放了类似 dayN 的无后缀笔记
+          for entry in os.listdir("."):
+              if os.path.isfile(entry) and entry.lower().startswith("day") and not entry.endswith(".md"):
+                  errors.append(f"根目录发现未归档笔记: {entry}（应移至 notes/ 且带 .md 后缀）")
+
+          # 2. 检查 notes/ 下的 Markdown 是否有非空一级标题
+          notes = [
+              p for p in glob.glob("notes/**/*.md", recursive=True)
+              if os.path.normpath(p) != os.path.normpath("notes/INDEX.md")
+          ]
+          for path in sorted(notes):
+              with open(path, "r", encoding="utf-8") as f:
+                  lines = [line.strip() for line in f.readlines()]
+              has_h1 = any(line.startswith("# ") for line in lines)
+              if not has_h1:
+                  errors.append(f"{path} 缺少一级标题（# ...）")
+
+          if errors:
+              print("规范检查未通过：")
+              for e in errors:
+                  print(" -", e)
+              sys.exit(1)
+
+          print(f"规范检查通过，共检查 {len(notes)} 篇笔记。")
+          EOF
+
+      - name: Check Markdown links
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: --no-progress --accept 200,206,429 --exclude-loopback README.md notes/ reports/
