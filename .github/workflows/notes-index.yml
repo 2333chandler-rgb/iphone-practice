@@ -2,117 +2,127 @@ name: Update Notes Index
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
     paths:
       - 'notes/**/*.md'
-      - '!notes/INDEX.md'
+      - 'reports/**/*.md'
+      - 'conflict-demo.md'
+      - '.github/workflows/notes-index.yml'
   workflow_dispatch:
-
-concurrency:
-  group: notes-index-${{ github.ref }}
-  cancel-in-progress: false
 
 permissions:
   contents: write
 
+concurrency:
+  group: main-write-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  build-index:
+  update-index:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
 
-      - name: Generate notes/INDEX.md
+      - name: Generate notes/INDEX.md and _sidebar.md
         run: |
-          python3 - <<'EOF'
-          import glob, os, re, subprocess
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
 
-          files = [
-              p for p in glob.glob("notes/**/*.md", recursive=True)
-              if os.path.normpath(p) != os.path.normpath("notes/INDEX.md")
-          ]
+          notes_dir = Path("notes")
+          reports_dir = Path("reports")
 
-          rows = []
-          for path in files:
-              title = os.path.basename(path)
-              raw_text = ""
-              try:
-                  with open(path, "r", encoding="utf-8") as f:
-                      raw_text = f.read()
-              except OSError:
-                  pass
+          def get_title(path: Path) -> str:
+              for line in path.read_text(encoding="utf-8").splitlines():
+                  s = line.strip()
+                  if s.startswith("# "):
+                      return s[2:].strip()
+              return path.stem
 
-              lines_raw = raw_text.splitlines()
-              for s in (x.strip() for x in lines_raw):
-                  if s.startswith("#"):
-                      title = s.lstrip("#").strip()
-                      break
+          def sort_key(path: Path):
+              m = re.search(r"(\d+)", path.stem)
+              return (int(m.group(1)) if m else -1, path.name.lower())
 
-              # 粗略去噪后算字数与摘要
-              no_code = re.sub(r"```.*?```", " ", raw_text, flags=re.S)
-              plain_chars = re.sub(r"\s+", "", re.sub(r"[#>*`\-|]", "", no_code))
-              word_count = len(plain_chars)
+          # 1. 收集 notes/*.md（排除 INDEX.md）
+          note_files = []
+          if notes_dir.exists():
+              note_files = [
+                  p for p in notes_dir.glob("*.md")
+                  if p.name.upper() != "INDEX.MD"
+              ]
+              note_files.sort(key=sort_key, reverse=True)
 
-              summary = "-"
-              in_fence = False
-              for s in (x.strip() for x in lines_raw):
-                  if s.startswith("```"):
-                      in_fence = not in_fence
-                      continue
-                  if in_fence or not s or s.startswith("#") or s.startswith("---"):
-                      continue
-                  clean = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", s)
-                  clean = re.sub(r"[*_`~]", "", clean).strip()
-                  if clean:
-                      summary = (clean[:35] + "…") if len(clean) > 35 else clean
-                      break
-              summary = summary.replace("|", "\\|")
-              title = title.replace("|", "\\|")
+          # 2. 收集 reports/*.md
+          report_files = []
+          if reports_dir.exists():
+              report_files = sorted(
+                  reports_dir.glob("*.md"),
+                  key=lambda p: p.name,
+                  reverse=True,
+              )
 
-              ts_str = subprocess.check_output(
-                  ["git", "log", "-1", "--format=%cs", "--", path],
-                  text=True,
-              ).strip()
-              epoch_str = subprocess.check_output(
-                  ["git", "log", "-1", "--format=%ct", "--", path],
-                  text=True,
-              ).strip()
-              epoch = int(epoch_str) if epoch_str.isdigit() else 0
-              date_label = ts_str or "-"
-
-              rel = path.replace("\\", "/")
-              link = rel[len("notes/"):] if rel.startswith("notes/") else rel
-              rows.append((epoch, os.path.basename(path), link, title, date_label, word_count, summary))
-
-          rows.sort(key=lambda r: (r[0], r[1]), reverse=True)
-
-          out = [
-              "# 笔记索引",
+          # 3. 生成 notes/INDEX.md
+          notes_dir.mkdir(parents=True, exist_ok=True)
+          index_lines = [
+              "# 笔记总索引",
               "",
-              "由 GitHub Actions 自动汇总 `notes/` 下的 Markdown 笔记（按最近更新倒序）。",
+              "由 GitHub Actions 自动生成，按倒序排列。",
               "",
-              "| 文件 | 标题 | 最近更新 | 字数 | 摘要预览 |",
-              "| --- | --- | --- | ---: | --- |",
           ]
-          for _, fname, link, title, date_label, word_count, summary in rows:
-              out.append(f"| [{fname}](./{link}) | {title} | {date_label} | {word_count} | {summary} |")
+          for p in note_files:
+              title = get_title(p)
+              index_lines.append(f"- [{title}]({p.name})")
+          if not note_files:
+              index_lines.append("- 暂无笔记")
+          Path("notes/INDEX.md").write_text(
+              "\n".join(index_lines) + "\n", encoding="utf-8"
+          )
 
-          os.makedirs("notes", exist_ok=True)
-          with open("notes/INDEX.md", "w", encoding="utf-8") as f:
-              f.write("\n".join(out) + "\n")
-          EOF
+          # 4. 生成根目录 _sidebar.md（供 Docsify 使用）
+          sidebar_lines = [
+              "* [🏠 首页](README.md)",
+              "* [📊 学习状态看板](STATUS.md)",
+              "",
+              "* **学习笔记**",
+              "  * [笔记总索引](notes/INDEX.md)",
+          ]
+          for p in note_files:
+              title = get_title(p)
+              sidebar_lines.append(f"  * [{title}](notes/{p.name})")
 
-      - name: Commit if changed
+          sidebar_lines.extend(["", "* **周报与演练**"])
+          for p in report_files:
+              title = get_title(p)
+              sidebar_lines.append(f"  * [{title}](reports/{p.name})")
+          if Path("conflict-demo.md").exists():
+              sidebar_lines.append("  * [冲突演练记录](conflict-demo.md)")
+
+          Path("_sidebar.md").write_text(
+              "\n".join(sidebar_lines) + "\n", encoding="utf-8"
+          )
+          PY
+
+      - name: Commit and push if changed
         run: |
-          if git diff --quiet -- notes/INDEX.md; then
-            echo "No changes to notes/INDEX.md"
+          if git diff --quiet notes/INDEX.md _sidebar.md; then
+            echo "No changes to commit."
             exit 0
           fi
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add notes/INDEX.md
-          git commit -m "chore: 自动更新笔记索引 [skip ci]"
-          git pull --rebase origin main
-          git push
+          git add notes/INDEX.md _sidebar.md
+          git commit -m "chore: 自动更新笔记索引与侧边栏"
+
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin main && exit 0
+            echo "Push failed (attempt $i), retrying..."
+            sleep $((i * 3))
+          done
+          exit 1
