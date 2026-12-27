@@ -6,9 +6,85 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
   <!-- 轻量简洁主题 -->
   <link rel="stylesheet" href="//cdn.jsdelivr.net/npm/docsify@4/lib/themes/vue.css">
+  <style>
+    .reading-meta {
+      color: #6b7280;
+      font-size: 13px;
+      margin: 0 0 16px;
+    }
+    .mermaid-wrap {
+      overflow-x: auto;
+      margin: 16px 0;
+    }
+    #theme-toggle {
+      position: fixed;
+      right: 14px;
+      bottom: 14px;
+      z-index: 9999;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid #d0d7de;
+      background: #ffffff;
+      color: #1f2328;
+      font-size: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    }
+    body.dark-mode {
+      background: #0f1115;
+      color: #e6e8ee;
+    }
+    body.dark-mode .sidebar,
+    body.dark-mode .sidebar-toggle,
+    body.dark-mode .markdown-section pre,
+    body.dark-mode .markdown-section code,
+    body.dark-mode .markdown-section tr:nth-child(2n) {
+      background: #171a21 !important;
+      color: #e6e8ee !important;
+    }
+    body.dark-mode .markdown-section table th,
+    body.dark-mode .markdown-section table td {
+      border-color: #2c3340 !important;
+    }
+    body.dark-mode .reading-meta {
+      color: #9aa4b2;
+    }
+    body.dark-mode #theme-toggle {
+      background: #1f2430;
+      color: #f3f4f6;
+      border-color: #3a4252;
+    }
+  </style>
 </head>
 <body>
   <div id="app">加载中...</div>
+  <button id="theme-toggle" type="button" aria-label="切换暗黑模式">夜间</button>
+
+  <script>
+    (function () {
+      const storageKey = 'docsify-dark-mode';
+      const btn = document.getElementById('theme-toggle');
+      const applyTheme = (enabled) => {
+        document.body.classList.toggle('dark-mode', enabled);
+        btn.textContent = enabled ? '日间' : '夜间';
+        if (window.mermaid) {
+          window.mermaid.initialize({
+            startOnLoad: false,
+            theme: enabled ? 'dark' : 'default'
+          });
+        }
+      };
+      applyTheme(localStorage.getItem(storageKey) === '1');
+      btn.addEventListener('click', () => {
+        const next = !document.body.classList.contains('dark-mode');
+        localStorage.setItem(storageKey, next ? '1' : '0');
+        applyTheme(next);
+        if (window.__renderMermaid) {
+          window.__renderMermaid(true);
+        }
+      });
+    })();
+  </script>
+
   <script>
     window.$docsify = {
       name: 'iphone-practice',
@@ -26,12 +102,71 @@
         buttonText: '复制',
         errorText: '失败',
         successText: '已复制'
-      }
-    }
+      },
+      markdown: {
+        renderer: {
+          code(code, lang) {
+            if (lang === 'mermaid') {
+              const encoded = encodeURIComponent(code);
+              return `<div class="mermaid-wrap"><div class="mermaid" data-mermaid-src="${encoded}"></div></div>`;
+            }
+            return this.origin.code.apply(this, arguments);
+          }
+        }
+      },
+      plugins: [
+        function (hook) {
+          hook.beforeEach(function (html) {
+            window.__mermaidCounter = 0;
+            return html;
+          });
+          hook.afterEach(function (html, next) {
+            const withoutCode = html
+              .replace(/<pre[\s\S]*?<\/pre>/gi, '')
+              .replace(/<[^>]+>/g, ' ')
+              .replace(/\s+/g, '');
+            const charCount = withoutCode.length;
+            const minutes = Math.max(1, Math.ceil(charCount / 350));
+            const meta = `<p class="reading-meta">约 ${charCount} 字 · 预计阅读 ${minutes} 分钟</p>`;
+            next(meta + html);
+          });
+          hook.doneEach(function () {
+            if (window.__renderMermaid) {
+              window.__renderMermaid(false);
+            }
+          });
+        }
+      ]
+    };
   </script>
-  <!-- Docsify 核心 + 搜索插件 + 代码块一键复制 -->
+
+  <!-- Docsify 核心 + 搜索插件 + 代码块一键复制 + Mermaid -->
   <script src="//cdn.jsdelivr.net/npm/docsify@4"></script>
   <script src="//cdn.jsdelivr.net/npm/docsify/lib/plugins/search.min.js"></script>
   <script src="//cdn.jsdelivr.net/npm/docsify-copy-code@2"></script>
+  <script src="//cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <script>
+    window.__renderMermaid = async function (forceRerender) {
+      if (!window.mermaid) return;
+      const isDark = document.body.classList.contains('dark-mode');
+      window.mermaid.initialize({
+        startOnLoad: false,
+        theme: isDark ? 'dark' : 'default'
+      });
+      const nodes = Array.from(document.querySelectorAll('.mermaid[data-mermaid-src]'));
+      for (const el of nodes) {
+        if (!forceRerender && el.dataset.rendered === '1') continue;
+        const source = decodeURIComponent(el.dataset.mermaid-src || '');
+        const id = 'mermaid-diagram-' + (++window.__mermaidCounter || 1);
+        try {
+          const { svg } = await window.mermaid.render(id, source);
+          el.innerHTML = svg;
+          el.dataset.rendered = '1';
+        } catch (err) {
+          el.textContent = source;
+        }
+      }
+    };
+  </script>
 </body>
 </html>
