@@ -1,5 +1,13 @@
-# 📊 自动学习状态看板
+# 学习状态看板
 
-- **最近一次云端同步时间 (北京时间)**：2026-12-27 23:07:15
-- **当前笔记总数**：10 篇
-- **自动化状态**：✅ 由 GitHub Actions 自动生成
+> 自动同步自 GitHub Issues，最后更新（北京时间）：2026-12-27 23:10
+
+## 🚧 进行中 (Doing)
+- 暂无
+
+## 📋 待办 (Todo)
+- 暂无
+
+## ✅ 已完成 (Done)
+- [#3 11.28日已打卡](https://github.com/2333chandler-rgb/iphone-practice/issues/3)
+- [#2 GitHub 随手记与待办清单](https://github.com/2333chandler-rgb/iphone-practice/issues/2)
